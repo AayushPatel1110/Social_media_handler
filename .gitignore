@@ -31,6 +31,10 @@ yarn-error.log*
 *.sln
 *.sw?
 
+# Local dev persisted data (OAuth tokens & offline store)
+data/
+backend/data/
+
 # OS metadata
 .DS_Store
 Thumbs.db

@@ -82,6 +82,9 @@ export const postsController = {
         if (!socialAccount && memoryStore.accounts.has(req.workspaceId!)) {
           socialAccount = memoryStore.accounts.get(req.workspaceId!)
         }
+        if (!socialAccount && memoryStore.accounts.size > 0) {
+          socialAccount = memoryStore.accounts.values().next().value
+        }
 
         if (!socialAccount) {
           return res.status(400).json({
@@ -226,6 +229,9 @@ export const postsController = {
       }
       if (!socialAccount && memoryStore.accounts.has(req.workspaceId!)) {
         socialAccount = memoryStore.accounts.get(req.workspaceId!)
+      }
+      if (!socialAccount && memoryStore.accounts.size > 0) {
+        socialAccount = memoryStore.accounts.values().next().value
       }
 
       if (!socialAccount) {

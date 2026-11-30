@@ -10,8 +10,9 @@ export interface AuthenticatedRequest extends Request {
   user?: any
 }
 
-const fallbackWorkspaceId = new mongoose.Types.ObjectId()
-const fallbackUserId = new mongoose.Types.ObjectId()
+// Fixed deterministic ObjectIds for offline development so user sessions & data persist across restarts
+const fallbackWorkspaceId = new mongoose.Types.ObjectId('674b00000000000000000001')
+const fallbackUserId = new mongoose.Types.ObjectId('674b00000000000000000002')
 
 export async function authMiddleware(
   req: AuthenticatedRequest,

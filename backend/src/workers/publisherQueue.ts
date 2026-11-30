@@ -133,6 +133,9 @@ export async function executePublishJob(data: PublishJobData) {
   if (!socialAccount && memoryStore.accounts.has(post.workspaceId)) {
     socialAccount = memoryStore.accounts.get(post.workspaceId)
   }
+  if (!socialAccount && memoryStore.accounts.size > 0) {
+    socialAccount = memoryStore.accounts.values().next().value
+  }
 
   if (!socialAccount || socialAccount.status !== 'connected') {
     const errorMsg = `Connected LinkedIn account not found or expired for accountId: ${socialAccountId}`

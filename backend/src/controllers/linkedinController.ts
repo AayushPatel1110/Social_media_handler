@@ -235,6 +235,9 @@ export const linkedinController = {
       if (!account && memoryStore.accounts.has(req.workspaceId!)) {
         account = memoryStore.accounts.get(req.workspaceId!)
       }
+      if (!account && memoryStore.accounts.size > 0) {
+        account = memoryStore.accounts.values().next().value
+      }
 
       if (!account) {
         return res.json({
