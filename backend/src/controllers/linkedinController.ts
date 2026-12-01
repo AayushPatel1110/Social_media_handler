@@ -8,6 +8,10 @@ import { ENV } from '../config/env.js'
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const ENV_FILE_PATH = path.resolve(__dirname, '../../.env')
 
 export const linkedinController = {
   /**
@@ -32,15 +36,22 @@ export const linkedinController = {
 
       // Persist to .env file so restarts never wipe credentials
       try {
-        const envPath = path.resolve(process.cwd(), '.env')
-        if (fs.existsSync(envPath)) {
-          let envContent = fs.readFileSync(envPath, 'utf8')
-          envContent = envContent.replace(/^LINKEDIN_CLIENT_ID=.*$/m, `LINKEDIN_CLIENT_ID=${clientId.trim()}`)
-          envContent = envContent.replace(/^LINKEDIN_CLIENT_SECRET=.*$/m, `LINKEDIN_CLIENT_SECRET=${clientSecret.trim()}`)
-          if (redirectUri) {
-            envContent = envContent.replace(/^LINKEDIN_REDIRECT_URI=.*$/m, `LINKEDIN_REDIRECT_URI=${redirectUri.trim()}`)
+        if (fs.existsSync(ENV_FILE_PATH)) {
+          let envContent = fs.readFileSync(ENV_FILE_PATH, 'utf8')
+          const upsertEnv = (key: string, val: string) => {
+            const regex = new RegExp(`^${key}=.*$`, 'm')
+            if (regex.test(envContent)) {
+              envContent = envContent.replace(regex, `${key}=${val}`)
+            } else {
+              envContent = `${envContent.trimEnd()}\n${key}=${val}\n`
+            }
           }
-          fs.writeFileSync(envPath, envContent, 'utf8')
+          upsertEnv('LINKEDIN_CLIENT_ID', clientId.trim())
+          upsertEnv('LINKEDIN_CLIENT_SECRET', clientSecret.trim())
+          if (redirectUri) {
+            upsertEnv('LINKEDIN_REDIRECT_URI', redirectUri.trim())
+          }
+          fs.writeFileSync(ENV_FILE_PATH, envContent, 'utf8')
           console.log('[linkedinController] Persisted LinkedIn credentials to .env')
         }
       } catch (fileErr: any) {
@@ -77,6 +88,20 @@ export const linkedinController = {
       isConfigured: true,
       scopeType,
     })
+  },
+
+  /**
+   * Direct browser redirect to LinkedIn OAuth 2.0 login page using .env credentials
+   */
+  async directLogin(req: AuthenticatedRequest, res: Response) {
+    if (!linkedinService.isConfigured()) {
+      return res.redirect(`${ENV.CLIENT_URL}/?linkedin=error&message=${encodeURIComponent('LinkedIn Client ID and Secret are not configured in backend .env')}`)
+    }
+
+    const scopeType = (req.query.scopeType as any) || 'openid'
+    const state = crypto.randomBytes(16).toString('hex') + `_${req.workspaceId}`
+    const authUrl = linkedinService.getAuthorizationUrl(state, scopeType)
+    return res.redirect(authUrl)
   },
 
   /**

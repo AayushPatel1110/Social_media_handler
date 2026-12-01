@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useAppStore } from '@/store/useAppStore'
+import { api } from '@/lib/api'
 import { WeeklyPlannerView } from '@/components/WeeklyPlannerView'
 import { PostComposer } from '@/components/PostComposer'
 import { AnalyticsDashboard } from '@/components/AnalyticsDashboard'
@@ -42,6 +43,7 @@ export function App() {
     backendOnline,
     linkedInAccount,
     isLinkedInConnected,
+    isApiConfigured,
     weeklyStats,
     posts,
     insights,
@@ -50,7 +52,21 @@ export function App() {
     createPost,
     publishPostNow,
     deletePost,
+    setNotification,
   } = useAppStore()
+
+  const handleDirectLinkedInLogin = async () => {
+    try {
+      const data = await api.getLinkedInAuthUrl()
+      if (data.authUrl) {
+        window.location.href = data.authUrl
+        return
+      }
+    } catch (err: any) {
+      setNotification(`OAuth initiation failed: ${err.message}`)
+    }
+    setActiveTab('linkedin')
+  }
 
   useEffect(() => {
     fetchInitialData()
@@ -126,12 +142,23 @@ export function App() {
             <span>
               No LinkedIn account connected yet. Connect your personal profile to enable live publishing and scheduling.
             </span>
-            <button
-              onClick={() => setActiveTab('linkedin')}
-              className="ml-auto underline hover:text-white cursor-pointer bg-slate-950 text-white px-3 py-0.5 rounded-full text-[11px] font-bold"
-            >
-              Connect My Account
-            </button>
+            <div className="ml-auto flex items-center gap-2 shrink-0">
+              {isApiConfigured ? (
+                <button
+                  onClick={handleDirectLinkedInLogin}
+                  className="hover:opacity-90 cursor-pointer bg-[#0a66c2] text-white px-3.5 py-1 rounded-full text-[11px] font-bold"
+                >
+                  Login with LinkedIn
+                </button>
+              ) : (
+                <button
+                  onClick={() => setActiveTab('linkedin')}
+                  className="underline hover:text-white cursor-pointer bg-slate-950 text-white px-3 py-0.5 rounded-full text-[11px] font-bold"
+                >
+                  Connect My Account
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

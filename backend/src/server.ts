@@ -70,7 +70,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 
 async function bootstrap() {
   await connectDatabase()
-  initPublisherQueue()
+  await initPublisherQueue()
 
   app.listen(ENV.PORT, () => {
     console.log(`=======================================================`)

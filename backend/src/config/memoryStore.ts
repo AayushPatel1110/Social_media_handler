@@ -54,24 +54,19 @@ try {
   console.warn('[Store] Could not create data directory:', e)
 }
 
-let saveTimeout: NodeJS.Timeout | null = null
-
 function saveToDisk() {
-  if (saveTimeout) clearTimeout(saveTimeout)
-  saveTimeout = setTimeout(() => {
-    try {
-      const data = {
-        accounts: Array.from(memoryStore.accounts.entries()),
-        posts: Array.from(memoryStore.posts.entries()),
-        strategies: Array.from(memoryStore.strategies.entries()),
-        insights: Array.from(memoryStore.insights.entries()),
-        settings: Array.from(memoryStore.settings.entries()),
-      }
-      fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8')
-    } catch (err: any) {
-      console.warn('[Store] Failed to write local store to disk:', err.message)
+  try {
+    const data = {
+      accounts: Array.from(memoryStore.accounts.entries()),
+      posts: Array.from(memoryStore.posts.entries()),
+      strategies: Array.from(memoryStore.strategies.entries()),
+      insights: Array.from(memoryStore.insights.entries()),
+      settings: Array.from(memoryStore.settings.entries()),
     }
-  }, 100)
+    fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8')
+  } catch (err: any) {
+    console.warn('[Store] Failed to write local store to disk:', err.message)
+  }
 }
 
 function loadInitialData(): {

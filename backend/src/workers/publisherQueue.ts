@@ -21,8 +21,8 @@ export interface PublishJobData {
   idempotencyKey: string
 }
 
-export function initPublisherQueue() {
-  const redis = getRedisClient()
+export async function initPublisherQueue() {
+  const redis = await getRedisClient()
 
   if (redis && isRedisConnected()) {
     try {
@@ -50,6 +50,14 @@ export function initPublisherQueue() {
         }
       )
 
+      publisherQueue.on('error', (err) => {
+        console.warn('[BullMQ] Queue error:', err.message)
+      })
+
+      publisherWorker.on('error', (err) => {
+        console.warn('[BullMQ] Worker error:', err.message)
+      })
+
       publisherWorker.on('completed', (job) => {
         console.log(`[BullMQ] Job ${job.id} for post ${job.data.postId} completed successfully`)
       })
@@ -60,10 +68,12 @@ export function initPublisherQueue() {
 
       console.log(`[BullMQ] Publisher queue and worker initialized on Redis`)
     } catch (e) {
+      publisherQueue = null
+      publisherWorker = null
       console.warn(`[BullMQ] Initialization error, falling back to in-memory scheduler:`, (e as Error).message)
     }
   } else {
-    console.log(`[PublisherQueue] Operating with in-memory scheduler fallback (suitable for local dev/testing)`)
+    console.log(`[PublisherQueue] Redis offline — operating with in-memory scheduler fallback`)
   }
 }
 
@@ -155,29 +165,37 @@ export async function executePublishJob(data: PublishJobData) {
 
   if (result.success && result.postId) {
     // Record Success Audit Log
-    await PublishingLog.create({
-      workspaceId: post.workspaceId,
-      postId: post._id,
-      socialAccountId: socialAccount._id,
-      status: 'success',
-      attemptNumber: post.retryCount + 1,
-      linkedinPostUrn: result.postId,
-      responsePayload: result.rawResponse,
-      durationMs,
-      idempotencyKey,
-    })
+    if (isDbConnected()) {
+      try {
+        await PublishingLog.create({
+          workspaceId: post.workspaceId,
+          postId: post._id,
+          socialAccountId: socialAccount._id,
+          status: 'success',
+          attemptNumber: (post.retryCount || 0) + 1,
+          linkedinPostUrn: result.postId,
+          responsePayload: result.rawResponse,
+          durationMs,
+          idempotencyKey,
+        })
+      } catch (e) {}
+    }
 
     // Update Post
     post.status = 'published'
     post.publishedAt = result.publishedAt
     post.linkedinPostUrn = result.postId
-    post.retryCount += 1
+    post.retryCount = (post.retryCount || 0) + 1
     post.lastError = undefined
-    await post.save()
+    if (isDbConnected() && typeof post.save === 'function') {
+      try { await post.save() } catch (e) {}
+    } else {
+      memoryStore.posts.set(postId, post)
+    }
 
     // Update Schedule if present
-    if (data.scheduleId) {
-      await Schedule.findByIdAndUpdate(data.scheduleId, { status: 'completed' })
+    if (data.scheduleId && isDbConnected()) {
+      try { await Schedule.findByIdAndUpdate(data.scheduleId, { status: 'completed' }) } catch (e) {}
     }
 
     console.log(`[Publisher] Post ${postId} successfully published to LinkedIn! URN: ${result.postId}`)
@@ -185,30 +203,38 @@ export async function executePublishJob(data: PublishJobData) {
   } else {
     // Failure handling
     const errorMsg = result.error || 'Unknown error publishing to LinkedIn'
-    await recordFailure(post, socialAccountId, idempotencyKey, errorMsg, startTime, result.rawResponse)
+    await recordFailure(postId, post, socialAccountId, idempotencyKey, errorMsg, startTime, result.rawResponse)
     throw new Error(errorMsg)
   }
 }
 
-async function recordFailure(post: any, socialAccountId: string, idempotencyKey: string, errorMsg: string, startTime: number, rawResponse?: any) {
-  post.retryCount += 1
+async function recordFailure(postId: string, post: any, socialAccountId: string, idempotencyKey: string, errorMsg: string, startTime: number, rawResponse?: any) {
+  post.retryCount = (post.retryCount || 0) + 1
   post.lastError = errorMsg
   if (post.retryCount >= 3) {
     post.status = 'failed'
   }
-  await post.save()
+  if (isDbConnected() && typeof post.save === 'function') {
+    try { await post.save() } catch (e) {}
+  } else {
+    memoryStore.posts.set(postId, post)
+  }
 
-  await PublishingLog.create({
-    workspaceId: post.workspaceId,
-    postId: post._id,
-    socialAccountId: socialAccountId as any,
-    status: 'failed',
-    attemptNumber: post.retryCount,
-    errorMessage: errorMsg,
-    responsePayload: rawResponse,
-    idempotencyKey,
-    durationMs: Date.now() - startTime,
-  })
+  if (isDbConnected()) {
+    try {
+      await PublishingLog.create({
+        workspaceId: post.workspaceId,
+        postId: post._id,
+        socialAccountId: socialAccountId as any,
+        status: 'failed',
+        attemptNumber: post.retryCount,
+        errorMessage: errorMsg,
+        responsePayload: rawResponse,
+        idempotencyKey,
+        durationMs: Date.now() - startTime,
+      })
+    } catch (e) {}
+  }
 }
 
 /**

@@ -37,6 +37,9 @@ apiRouter.post('/linkedin/config', (req: any, res, next) => {
 apiRouter.get('/linkedin/auth-url', (req: any, res, next) => {
   linkedinController.getAuthUrl(req, res).catch(next)
 })
+apiRouter.get('/linkedin/login', (req: any, res, next) => {
+  linkedinController.directLogin(req, res).catch(next)
+})
 apiRouter.get('/linkedin/account', (req: any, res, next) => {
   linkedinController.getAccountStatus(req, res).catch(next)
 })
