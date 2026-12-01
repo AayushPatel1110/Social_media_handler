@@ -10,6 +10,9 @@ import { apiRouter } from './routes/api.js'
 
 const app = express()
 
+// Required on Render / reverse proxies so express-rate-limit reads client IP accurately
+app.set('trust proxy', 1)
+
 // Security & Logging Middlewares
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }))
 
@@ -45,7 +48,15 @@ const limiter = rateLimit({
 })
 app.use('/api', limiter)
 
-// Healthcheck
+// Root & Healthcheck
+app.get('/', (req, res) => {
+  res.json({
+    service: 'postpulse-backend',
+    status: 'healthy',
+    environment: ENV.NODE_ENV,
+  })
+})
+
 app.get('/health', (req, res) => {
   res.json({
     status: 'healthy',

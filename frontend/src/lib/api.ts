@@ -1,4 +1,21 @@
-const API_BASE = import.meta.env.VITE_API_BASE || '/api'
+const rawApiBase = (import.meta.env.VITE_API_BASE || '').trim().replace(/\/+$/, '')
+
+const API_BASE = rawApiBase
+  ? rawApiBase.endsWith('/api')
+    ? rawApiBase
+    : `${rawApiBase}/api`
+  : '/api'
+
+const HEALTH_URL = rawApiBase
+  ? `${rawApiBase.replace(/\/api$/, '')}/health`
+  : typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? 'http://localhost:5001/health'
+    : '/health'
+
+const isLocalhost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
 
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const url = `${API_BASE}${endpoint}`
@@ -15,13 +32,13 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
     }
     return (await res.json()) as T
   } catch (err: any) {
-    // If relative /api proxy failed, fallback directly to port 5001
-    if (API_BASE === '/api') {
+    // Only fallback directly to localhost:5001 during local development
+    if (API_BASE === '/api' && isLocalhost) {
       try {
         const directUrl = `http://localhost:5001/api${endpoint}`
         const res2 = await fetch(directUrl, { ...options, headers })
         if (res2.ok) return (await res2.json()) as T
-      } catch (e) {}
+      } catch {}
     }
     console.warn(`[API] Request failed for ${endpoint}:`, err.message)
     throw err
@@ -32,9 +49,9 @@ export const api = {
   // Healthcheck
   checkHealth: async () => {
     try {
-      const res = await fetch('http://localhost:5001/health')
+      const res = await fetch(HEALTH_URL)
       return await res.json()
-    } catch (e) {
+    } catch {
       return { status: 'offline' }
     }
   },
