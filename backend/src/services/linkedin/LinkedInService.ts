@@ -184,6 +184,63 @@ export class LinkedInService {
   private activeApiVersion: string = process.env.LINKEDIN_API_VERSION || '202611'
 
   /**
+   * Uploads an image (URL or base64 data URI) to LinkedIn Assets API and returns its image URN
+   */
+  async uploadImage(options: {
+    accessToken: string
+    authorUrn: string
+    imageSource: string
+    version: string
+  }): Promise<string> {
+    const { accessToken, authorUrn, imageSource, version } = options
+
+    let imageBuffer: Buffer
+    let contentType = 'image/png'
+
+    if (imageSource.startsWith('data:')) {
+      const match = imageSource.match(/^data:([^;]+);base64,(.+)$/)
+      if (!match) throw new Error('Invalid base64 image data URI')
+      contentType = match[1]
+      imageBuffer = Buffer.from(match[2], 'base64')
+    } else {
+      const downloaded = await axios.get(imageSource, { responseType: 'arraybuffer', timeout: 20000 })
+      imageBuffer = Buffer.from(downloaded.data)
+      contentType = String(downloaded.headers['content-type'] || 'image/jpeg')
+    }
+
+    const initRes = await axios.post(
+      'https://api.linkedin.com/rest/images?action=initializeUpload',
+      { initializeUploadRequest: { owner: authorUrn } },
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'LinkedIn-Version': version,
+          'X-Restli-Protocol-Version': '2.0.0',
+        },
+        timeout: 15000,
+      }
+    )
+
+    const uploadUrl = initRes.data?.value?.uploadUrl
+    const imageUrn = initRes.data?.value?.image
+    if (!uploadUrl || !imageUrn) {
+      throw new Error('LinkedIn initializeUpload did not return uploadUrl or image URN')
+    }
+
+    await axios.put(uploadUrl, imageBuffer, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': contentType,
+      },
+      maxBodyLength: Infinity,
+      timeout: 30000,
+    })
+
+    return imageUrn
+  }
+
+  /**
    * Publishes post using LinkedIn's official REST API (/rest/posts)
    * Includes idempotencyKey header to guarantee no duplicate posts are created.
    * Dynamically targets current and recent monthly releases to prevent 426 sunset errors.
@@ -193,10 +250,15 @@ export class LinkedInService {
     authorUrn: string // e.g. "urn:li:person:abcdef"
     text: string
     idempotencyKey: string
+    mediaUrl?: string
+    mediaUrls?: string[]
   }): Promise<LinkedInPublishResult> {
-    const { accessToken, authorUrn, text, idempotencyKey } = options
+    const { accessToken, authorUrn, text, idempotencyKey, mediaUrl, mediaUrls } = options
+    const imagesToUpload = (mediaUrls && mediaUrls.length > 0 ? mediaUrls : mediaUrl ? [mediaUrl] : [])
+      .filter(Boolean)
+      .slice(0, 20)
 
-    const payload = {
+    const basePayload: any = {
       author: authorUrn,
       commentary: text,
       visibility: 'PUBLIC',
@@ -239,9 +301,63 @@ export class LinkedInService {
     ) as string[]
 
     let lastError: any = null
+    let uploadedMediaUrns: string[] = []
 
     for (const version of candidateVersions) {
       try {
+        if (imagesToUpload.length > 0 && uploadedMediaUrns.length < imagesToUpload.length) {
+          try {
+            for (let i = uploadedMediaUrns.length; i < imagesToUpload.length; i++) {
+              const urn = await this.uploadImage({
+                accessToken,
+                authorUrn,
+                imageSource: imagesToUpload[i],
+                version,
+              })
+              uploadedMediaUrns.push(urn)
+            }
+          } catch (imgErr: any) {
+            if (imgErr.response?.status === 426) {
+              console.warn(`[LinkedIn API 426] Image upload version ${version} is not active. Retrying...`)
+              continue
+            }
+            console.warn(`[LinkedInService] Image upload failed (${imgErr.message}).`)
+            return {
+              success: false,
+              publishedAt: new Date(),
+              error: `LinkedIn image upload failed: ${imgErr.response?.data?.message || imgErr.message}`,
+              rawResponse: imgErr.response?.data,
+            }
+          }
+        }
+
+        const baseAlt = text.split('\n')[0]?.slice(0, 120) || 'LinkedIn post visual'
+        let payload = basePayload
+
+        if (uploadedMediaUrns.length === 1) {
+          payload = {
+            ...basePayload,
+            content: {
+              media: {
+                id: uploadedMediaUrns[0],
+                altText: baseAlt,
+              },
+            },
+          }
+        } else if (uploadedMediaUrns.length >= 2) {
+          payload = {
+            ...basePayload,
+            content: {
+              multiImage: {
+                images: uploadedMediaUrns.map((id, idx) => ({
+                  id,
+                  altText: `${baseAlt} (${idx + 1}/${uploadedMediaUrns.length})`,
+                })),
+              },
+            },
+          }
+        }
+
         console.log(`[LinkedInService publishPost] Attempting publish with LinkedIn-Version: ${version}...`)
         const response = await axios.post('https://api.linkedin.com/rest/posts', payload, {
           headers: {

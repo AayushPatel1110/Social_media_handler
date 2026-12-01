@@ -16,6 +16,7 @@ export interface LinkedInPost {
   content: string
   format: PostFormat
   mediaUrl?: string
+  mediaUrls?: string[]
   mediaTitle?: string
   tags: string[]
   status: PostStatus

@@ -3,6 +3,7 @@ import type { AuthenticatedRequest } from '../middleware/auth.js'
 import { AutomationSetting } from '../models/AutomationSetting.js'
 import { isDbConnected } from '../config/database.js'
 import { memoryStore } from '../config/memoryStore.js'
+import { aiService } from '../services/ai/AIService.js'
 
 const DEFAULT_SETTINGS = {
   autopilotEnabled: true,
@@ -69,6 +70,10 @@ export const automationController = {
         ...(strictApprovalRequired !== undefined && { strictApprovalRequired }),
         ...(aiProvider !== undefined && { aiProvider }),
         ...(activeNiches !== undefined && { activeNiches }),
+      }
+
+      if (aiProvider === 'gemini' || aiProvider === 'groq' || aiProvider === 'openrouter') {
+        aiService.setProvider(aiProvider)
       }
 
       if (isDbConnected()) {

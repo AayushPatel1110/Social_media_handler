@@ -1,46 +1,66 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, Suspense, lazy } from 'react'
 import { useAppStore } from '@/store/useAppStore'
 import { api } from '@/lib/api'
-import { WeeklyPlannerView } from '@/components/WeeklyPlannerView'
-import { PostComposer } from '@/components/PostComposer'
-import { AnalyticsDashboard } from '@/components/AnalyticsDashboard'
-import { InsightsReviewEngine } from '@/components/InsightsReviewEngine'
-import { PostsQueueManager } from '@/components/PostsQueueManager'
-import { LinkedInSettingsView } from '@/components/LinkedInSettingsView'
-import { AutomationSettingsView } from '@/components/AutomationSettingsView'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
-  Calendar,
-  PenTool,
-  BarChart3,
-  Lightbulb,
-  Layers,
+  PenLine,
+  CalendarDays,
+  ListChecks,
+  BarChart2,
   Settings,
-  Link as LinkIcon,
   CheckCircle2,
-  AlertCircle,
-  AlertTriangle,
-  Sparkles,
-  Server,
+  X,
 } from 'lucide-react'
 
-// Official LinkedIn SVG Icon
-const LinkedInIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
+const PostComposer = lazy(() =>
+  import('@/components/PostComposer').then((m) => ({ default: m.PostComposer }))
+)
+const WeeklyPlannerView = lazy(() =>
+  import('@/components/WeeklyPlannerView').then((m) => ({ default: m.WeeklyPlannerView }))
+)
+const PostsQueueManager = lazy(() =>
+  import('@/components/PostsQueueManager').then((m) => ({ default: m.PostsQueueManager }))
+)
+const AnalyticsDashboard = lazy(() =>
+  import('@/components/AnalyticsDashboard').then((m) => ({ default: m.AnalyticsDashboard }))
+)
+const LinkedInSettingsView = lazy(() =>
+  import('@/components/LinkedInSettingsView').then((m) => ({ default: m.LinkedInSettingsView }))
+)
+const AutomationSettingsView = lazy(() =>
+  import('@/components/AutomationSettingsView').then((m) => ({ default: m.AutomationSettingsView }))
+)
+
+const LinkedInIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
   <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+    <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
   </svg>
 )
 
+function ViewFallback() {
+  return (
+    <div className="space-y-4">
+      <Skeleton className="h-12 w-64 rounded-xl" />
+      <Skeleton className="h-72 w-full rounded-2xl" />
+    </div>
+  )
+}
+
 export function App() {
   const [activeTab, setActiveTab] = useState<
-    'planner' | 'composer' | 'analytics' | 'insights' | 'queue' | 'linkedin' | 'settings'
-  >('planner')
+    'composer' | 'planner' | 'queue' | 'analytics' | 'linkedin' | 'settings'
+  >(() => {
+    const liStatus = new URLSearchParams(window.location.search).get('linkedin')
+    return liStatus === 'connected' || liStatus === 'error' ? 'linkedin' : 'composer'
+  })
 
   const [composerSeedContent, setComposerSeedContent] = useState<string>('')
 
   const {
-    backendOnline,
     linkedInAccount,
     isLinkedInConnected,
     isApiConfigured,
@@ -63,7 +83,7 @@ export function App() {
         return
       }
     } catch (err: any) {
-      setNotification(`OAuth initiation failed: ${err.message}`)
+      setNotification(`Could not start LinkedIn login: ${err.message}`)
     }
     setActiveTab('linkedin')
   }
@@ -71,22 +91,19 @@ export function App() {
   useEffect(() => {
     fetchInitialData()
 
-    // Handle LinkedIn OAuth return parameters
     const params = new URLSearchParams(window.location.search)
     const liStatus = params.get('linkedin')
     const liMsg = params.get('message')
     const liName = params.get('name')
 
     if (liStatus === 'connected') {
-      useAppStore.getState().setNotification(`🎉 Successfully connected LinkedIn account: ${liName || 'Your Profile'}!`)
-      setActiveTab('linkedin')
+      useAppStore.getState().setNotification(`Connected as ${liName || 'LinkedIn User'}`)
       window.history.replaceState({}, document.title, window.location.pathname)
     } else if (liStatus === 'error') {
-      useAppStore.getState().setNotification(`❌ LinkedIn OAuth: ${liMsg || 'Authentication failed. Please check your credentials or connect directly below.'}`)
-      setActiveTab('linkedin')
+      useAppStore.getState().setNotification(`LinkedIn login error: ${liMsg || 'Please try again'}`)
       window.history.replaceState({}, document.title, window.location.pathname)
     }
-  }, [])
+  }, [fetchInitialData])
 
   const handleOpenInComposer = (post: any) => {
     setComposerSeedContent(post.content)
@@ -94,16 +111,7 @@ export function App() {
   }
 
   const handleExtractFromTopPost = (post: any) => {
-    const lines = post.content.split('\n')
-    const hook = lines[0] || ''
-    const newDraft = `${hook.replace(/\d+%/g, '85%')}\n\nHere is the updated blueprint we learned from deploying this in production:\n\n1. Focus on signal over noise\n2. Iterate with immediate customer feedback\n3. Automate repetitive maintenance steps\n\nWhat is your perspective on this? Let's discuss in the comments 👇\n\n#leadership #engineering #productivity #strategy`
-
-    setComposerSeedContent(newDraft)
-    setActiveTab('composer')
-  }
-
-  const handleGenerateFromInsight = (insight: any, newBlueprint: string) => {
-    setComposerSeedContent(newBlueprint)
+    setComposerSeedContent(post.content)
     setActiveTab('composer')
   }
 
@@ -124,332 +132,188 @@ export function App() {
     })
   }
 
+  const initials = (linkedInAccount?.name || 'LI')
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-      {/* Toast Alert */}
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      {/* Minimal Toast */}
       {notification && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-in fade-in slide-in-from-bottom-5">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <span className="text-sm font-medium">{notification}</span>
-        </div>
-      )}
-
-      {/* Disconnected Account Global Top Warning Banner */}
-      {!isLinkedInConnected && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-semibold flex items-center justify-between border-b border-amber-600">
-          <div className="flex items-center gap-2 max-w-4xl mx-auto w-full">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-slate-950" />
-            <span>
-              No LinkedIn account connected yet. Connect your personal profile to enable live publishing and scheduling.
-            </span>
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              {isApiConfigured ? (
-                <button
-                  onClick={handleDirectLinkedInLogin}
-                  className="hover:opacity-90 cursor-pointer bg-[#0a66c2] text-white px-3.5 py-1 rounded-full text-[11px] font-bold"
-                >
-                  Login with LinkedIn
-                </button>
-              ) : (
-                <button
-                  onClick={() => setActiveTab('linkedin')}
-                  className="underline hover:text-white cursor-pointer bg-slate-950 text-white px-3 py-0.5 rounded-full text-[11px] font-bold"
-                >
-                  Connect My Account
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Main Top Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Logo & Platform Name */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#0a66c2] text-white flex items-center justify-center font-bold text-lg shadow-sm">
-              <LinkedInIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900 tracking-tight text-base sm:text-lg">
-                  PostPulse AI
-                </span>
-                <span className="text-[10px] font-bold text-[#0a66c2] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  SaaS Ready
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 hidden sm:block">
-                AI Social Media Manager • 7 Posts/Wk • Asia/Kolkata
-              </p>
-            </div>
-          </div>
-
-          {/* Center Navigation Tabs */}
-          <nav className="hidden xl:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-            <button
-              onClick={() => setActiveTab('planner')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'planner'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5 text-[#0a66c2]" />
-              Weekly Planner & Approvals
-              {weeklyStats.pendingCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center text-[10px] font-bold">
-                  {weeklyStats.pendingCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('composer')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'composer'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <PenTool className="w-3.5 h-3.5 text-blue-600" />
-              AI Studio & Post
-            </button>
-
-            <button
-              onClick={() => setActiveTab('analytics')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'analytics'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-emerald-600" />
-              Analytics
-            </button>
-
-            <button
-              onClick={() => setActiveTab('insights')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'insights'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-              AI Insights
-            </button>
-
-            <button
-              onClick={() => setActiveTab('queue')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'queue'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5 text-purple-600" />
-              Queue ({posts.length})
-            </button>
-          </nav>
-
-          {/* Right Header Status & Settings Pills */}
-          <div className="flex items-center gap-2">
-            {/* Backend API Health Indicator */}
-            <div
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium bg-slate-50 text-slate-600"
-              title={backendOnline ? 'Express Backend is Online' : 'Connecting to Backend on Port 5000'}
-            >
-              <Server className="w-3 h-3 text-slate-400" />
-              <span>API:</span>
-              <span className={`w-2 h-2 rounded-full ${backendOnline ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'}`}></span>
-              <span className="font-semibold">{backendOnline ? 'Online' : 'Local'}</span>
-            </div>
-
-            {/* LinkedIn Account Connection Pill */}
-            <button
-              onClick={() => setActiveTab('linkedin')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all text-xs font-semibold ${
-                isLinkedInConnected
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                  : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-              }`}
-              title="LinkedIn OAuth & Scopes Status"
-            >
-              <span className={`w-2 h-2 rounded-full ${isLinkedInConnected ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-              <span>{isLinkedInConnected ? linkedInAccount?.name || 'LinkedIn Active' : 'Connect Account'}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`p-2 rounded-xl border transition-all ${
-                activeTab === 'settings'
-                  ? 'border-blue-500 bg-blue-50 text-[#0a66c2]'
-                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-              title="Automation & AI Provider Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            {/* User Avatar if connected */}
-            {isLinkedInConnected && linkedInAccount?.avatarUrl && (
-              <img
-                src={linkedInAccount.avatarUrl}
-                alt={linkedInAccount.name}
-                className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Secondary Sub-Nav Bar for Medium/Small screens */}
-        <div className="xl:hidden flex items-center justify-start gap-1 overflow-x-auto border-t border-slate-100 bg-white py-2 px-3 text-xs">
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2.5 text-xs font-medium">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{notification}</span>
           <button
-            onClick={() => setActiveTab('planner')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'planner' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
+            type="button"
+            onClick={() => setNotification(null)}
+            className="ml-auto text-slate-400 hover:text-white cursor-pointer"
+            aria-label="Close"
           >
-            <Calendar className="w-3.5 h-3.5" />
-            Weekly Planner
-            {weeklyStats.pendingCount > 0 && (
-              <span className="ml-1 px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold">
-                {weeklyStats.pendingCount}
-              </span>
-            )}
+            <X className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
 
+      {/* Clean Minimal Header */}
+      <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-md border-b border-border">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          {/* Brand */}
           <button
+            type="button"
             onClick={() => setActiveTab('composer')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'composer' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
+            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
           >
-            <PenTool className="w-3.5 h-3.5" />
-            AI Studio
+            <div className="w-8 h-8 rounded-lg bg-[#0a66c2] text-white flex items-center justify-center">
+              <LinkedInIcon className="w-4 h-4" />
+            </div>
+            <span className="font-bold text-foreground tracking-tight text-base">
+              PostPulse
+            </span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('analytics')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'analytics' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
+          {/* Simple 4-tab Navigation */}
+          <Tabs
+            value={activeTab}
+            onValueChange={(v) => setActiveTab(v as any)}
+            className="hidden md:flex w-auto"
           >
-            <BarChart3 className="w-3.5 h-3.5" />
-            Analytics
-          </button>
+            <TabsList className="h-9 bg-muted/70">
+              <TabsTrigger value="composer" className="text-xs">
+                <PenLine className="w-3.5 h-3.5" />
+                Write
+              </TabsTrigger>
+              <TabsTrigger value="planner" className="text-xs">
+                <CalendarDays className="w-3.5 h-3.5" />
+                Weekly Plan
+                {weeklyStats.pendingCount > 0 && (
+                  <Badge variant="warning" className="px-1.5 py-0 text-[10px] h-4">
+                    {weeklyStats.pendingCount}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="queue" className="text-xs">
+                <ListChecks className="w-3.5 h-3.5" />
+                Posts
+              </TabsTrigger>
+              <TabsTrigger value="analytics" className="text-xs">
+                <BarChart2 className="w-3.5 h-3.5" />
+                Stats
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-          <button
-            onClick={() => setActiveTab('insights')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'insights' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Lightbulb className="w-3.5 h-3.5" />
-            Insights
-          </button>
+          {/* Account & Settings */}
+          <div className="flex items-center gap-2 shrink-0">
+            {isLinkedInConnected && linkedInAccount ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab('linkedin')}
+                className="h-8 px-2.5 gap-2 text-xs rounded-full"
+              >
+                <Avatar className="h-5 w-5 border-0">
+                  <AvatarImage src={linkedInAccount.avatarUrl} alt={linkedInAccount.name} />
+                  <AvatarFallback className="text-[10px]">{initials}</AvatarFallback>
+                </Avatar>
+                <span className="max-w-[110px] truncate hidden sm:inline">
+                  {linkedInAccount.name}
+                </span>
+              </Button>
+            ) : (
+              <Button
+                variant="linkedin"
+                size="sm"
+                onClick={isApiConfigured ? handleDirectLinkedInLogin : () => setActiveTab('linkedin')}
+                className="h-8 px-3 text-xs rounded-full"
+              >
+                Login with LinkedIn
+              </Button>
+            )}
 
-          <button
-            onClick={() => setActiveTab('queue')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'queue' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            Queue
-          </button>
+            <Button
+              variant={activeTab === 'settings' ? 'secondary' : 'ghost'}
+              size="icon"
+              onClick={() => setActiveTab('settings')}
+              className="h-8 w-8"
+              aria-label="Settings"
+              title="Settings"
+            >
+              <Settings className="w-4 h-4 text-muted-foreground" />
+            </Button>
+          </div>
+        </div>
 
-          <button
-            onClick={() => setActiveTab('linkedin')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'linkedin' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <LinkIcon className="w-3.5 h-3.5" />
-            LinkedIn Account
-          </button>
-
-          <button
-            onClick={() => setActiveTab('settings')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 flex items-center gap-1 ${
-              activeTab === 'settings' ? 'bg-[#0a66c2] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Settings className="w-3.5 h-3.5" />
-            Settings
-          </button>
+        {/* Mobile Navigation */}
+        <div className="md:hidden border-t border-border bg-background px-3 py-1.5 overflow-x-auto">
+          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-max">
+            <TabsList className="h-8 bg-transparent p-0 gap-1">
+              <TabsTrigger value="composer" className="text-xs px-2.5 py-1">
+                Write
+              </TabsTrigger>
+              <TabsTrigger value="planner" className="text-xs px-2.5 py-1">
+                Weekly Plan
+              </TabsTrigger>
+              <TabsTrigger value="queue" className="text-xs px-2.5 py-1">
+                Posts
+              </TabsTrigger>
+              <TabsTrigger value="analytics" className="text-xs px-2.5 py-1">
+                Stats
+              </TabsTrigger>
+              <TabsTrigger value="linkedin" className="text-xs px-2.5 py-1">
+                Account
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
       </header>
 
-      {/* Main Content View Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === 'planner' && (
-          <WeeklyPlannerView onOpenInComposer={handleOpenInComposer} />
-        )}
+      {/* Main Content */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
+        <Suspense fallback={<ViewFallback />}>
+          {activeTab === 'composer' && (
+            <PostComposer
+              key={composerSeedContent}
+              author={{
+                name: linkedInAccount?.name || 'Your Name',
+                headline: linkedInAccount?.headline || 'LinkedIn Member',
+                avatar:
+                  linkedInAccount?.avatarUrl ||
+                  `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(linkedInAccount?.name || 'User')}`,
+                connections: linkedInAccount ? '500+ connections' : '',
+              }}
+              insights={insights}
+              initialContent={composerSeedContent}
+              onPublish={handlePublishFromComposer}
+              onSchedule={handleScheduleFromComposer}
+            />
+          )}
 
-        {activeTab === 'composer' && (
-          <PostComposer
-            key={composerSeedContent}
-            author={{
-              name: linkedInAccount?.name || 'Your Name',
-              headline: linkedInAccount?.headline || 'Your Headline | LinkedIn Creator',
-              avatar:
-                linkedInAccount?.avatarUrl ||
-                `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(linkedInAccount?.name || 'LinkedIn User')}`,
-              connections: linkedInAccount ? '500+ connections' : '0 connections',
-            }}
-            insights={insights}
-            initialContent={composerSeedContent}
-            onPublish={handlePublishFromComposer}
-            onSchedule={handleScheduleFromComposer}
-          />
-        )}
+          {activeTab === 'planner' && (
+            <WeeklyPlannerView onOpenInComposer={handleOpenInComposer} />
+          )}
 
-        {activeTab === 'analytics' && (
-          <AnalyticsDashboard onSelectForOptimization={handleExtractFromTopPost} />
-        )}
+          {activeTab === 'queue' && (
+            <PostsQueueManager
+              posts={posts as any}
+              onPublishNow={publishPostNow}
+              onDeletePost={deletePost}
+              onEditInComposer={handleOpenInComposer}
+            />
+          )}
 
-        {activeTab === 'insights' && (
-          <InsightsReviewEngine
-            posts={posts as any}
-            insights={insights}
-            onGenerateFromInsight={handleGenerateFromInsight}
-          />
-        )}
+          {activeTab === 'analytics' && (
+            <AnalyticsDashboard onSelectForOptimization={handleExtractFromTopPost} />
+          )}
 
-        {activeTab === 'queue' && (
-          <PostsQueueManager
-            posts={posts as any}
-            onPublishNow={publishPostNow}
-            onDeletePost={deletePost}
-            onEditInComposer={handleOpenInComposer}
-          />
-        )}
+          {activeTab === 'linkedin' && <LinkedInSettingsView />}
 
-        {activeTab === 'linkedin' && <LinkedInSettingsView />}
-
-        {activeTab === 'settings' && <AutomationSettingsView />}
+          {activeTab === 'settings' && <AutomationSettingsView />}
+        </Suspense>
       </main>
-
-      {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>
-            PostPulse AI • Production-Grade LinkedIn Social Media Automation Platform
-          </span>
-          <div className="flex items-center gap-3 text-slate-400">
-            <span>Official LinkedIn Posts API (202401)</span>
-            <span>•</span>
-            <span>BullMQ Smart Scheduler</span>
-            <span>•</span>
-            <span>Strict Approval Gate Active</span>
-          </div>
-        </div>
-      </footer>
     </div>
   )
 }
-
 export default App

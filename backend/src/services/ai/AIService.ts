@@ -26,19 +26,13 @@ export class AIService {
     return this.providers[this.activeProviderName]
   }
 
-  private getWorkingProvider(): AIProviderInterface | null {
-    // Check active provider first
-    if (this.providers[this.activeProviderName].isConfigured()) {
-      return this.providers[this.activeProviderName]
-    }
-    // Fallback order
-    const fallbacks: Array<'gemini' | 'groq' | 'openrouter'> = ['gemini', 'groq', 'openrouter']
-    for (const name of fallbacks) {
-      if (this.providers[name].isConfigured()) {
-        return this.providers[name]
-      }
-    }
-    return null
+  private getProviderFallbackChain(): AIProviderInterface[] {
+    const order: Array<'gemini' | 'groq' | 'openrouter'> = Array.from(
+      new Set([this.activeProviderName, 'gemini', 'groq', 'openrouter'])
+    )
+    return order
+      .map((name) => this.providers[name])
+      .filter((provider) => provider.isConfigured())
   }
 
   /**
@@ -50,14 +44,12 @@ export class AIService {
     tone?: string
     nicheDistribution?: { niche: string; count: number }[]
   }): Promise<GeneratedWeeklyPlan> {
-    const provider = this.getWorkingProvider()
+    const providers = this.getProviderFallbackChain()
     const startDate = options.startDate || startOfWeek(new Date(), { weekStartsOn: 1 })
     const weekStarting = format(startDate, 'yyyy-MM-dd')
 
-    // If a live LLM provider is available, use it
-    if (provider) {
-      try {
-        const systemPrompt = `You are a world-class LinkedIn Tech Strategist and Ghostwriter for top engineers and tech founders.
+    if (providers.length > 0) {
+      const systemPrompt = `You are a world-class LinkedIn Tech Strategist and Ghostwriter for top engineers and tech founders.
 Write authentic, high-signal engineering and technical content.
 CRITICAL CONSTRAINTS:
 - NEVER write generic motivational quotes, "grindset" platitudes, or fake emotional stories.
@@ -65,7 +57,7 @@ CRITICAL CONSTRAINTS:
 - Maintain scannable formatting: strong 1-2 line hook before the 210-character LinkedIn fold, white space, clean bullet points, and an engaging question/CTA.
 - Niche distribution: 3 AI and LLMs, 2 Full Stack Development, 2 Cybersecurity. Total 7 posts.`
 
-        const prompt = `Generate a 7-day LinkedIn publishing plan starting Monday ${weekStarting}.
+      const prompt = `Generate a 7-day LinkedIn publishing plan starting Monday ${weekStarting}.
 Insights to honor: ${options.historicalInsights?.join('; ') || 'Contrarian hooks yield 3.8x reach; bulleted frameworks retain 72% more mobile readers.'}
 
 Return JSON with format:
@@ -88,10 +80,14 @@ Return JSON with format:
     }
   ]
 }`
-        const result = await provider.generateStructuredJson<GeneratedWeeklyPlan>(prompt, systemPrompt)
-        return result
-      } catch (err) {
-        console.warn(`[AIService] Provider ${provider.name} failed (${(err as Error).message}), falling back to deterministic algorithmic engine.`)
+
+      for (const provider of providers) {
+        try {
+          const result = await provider.generateStructuredJson<GeneratedWeeklyPlan>(prompt, systemPrompt)
+          return result
+        } catch (err) {
+          console.warn(`[AIService] Provider ${provider.name} failed (${(err as Error).message}), trying next fallback provider...`)
+        }
       }
     }
 
@@ -301,25 +297,28 @@ What tool had the highest impact on your engineering workflow this year?
    * Improves an existing hook using top-performing patterns
    */
   async improveHook(draft: string, style: 'contrarian' | 'question' | 'data' = 'contrarian'): Promise<string[]> {
-    const provider = this.getWorkingProvider()
-    if (provider) {
-      try {
-        const prompt = `Given this LinkedIn post draft:
+    const providers = this.getProviderFallbackChain()
+    if (providers.length > 0) {
+      const prompt = `Given this LinkedIn post draft:
 "${draft.slice(0, 300)}"
 
 Generate 3 punchy, high-retention hook variations (each max 2 lines / 140 characters) in "${style}" style.
 Return as a JSON array of 3 strings: ["Hook 1", "Hook 2", "Hook 3"]`
-        const res = await provider.generateStructuredJson<any>(prompt)
-        if (Array.isArray(res)) return res
-        if (res && Array.isArray(res.hooks)) return res.hooks
-        if (res && Array.isArray(res.suggestions)) return res.suggestions
-        if (typeof res === 'object') {
-          const values = Object.values(res).flat()
-          if (Array.isArray(values) && values.length > 0) return values as string[]
+
+      for (const provider of providers) {
+        try {
+          const res = await provider.generateStructuredJson<any>(prompt)
+          if (Array.isArray(res)) return res
+          if (res && Array.isArray(res.hooks)) return res.hooks
+          if (res && Array.isArray(res.suggestions)) return res.suggestions
+          if (typeof res === 'object') {
+            const values = Object.values(res).flat()
+            if (Array.isArray(values) && values.length > 0) return values as string[]
+          }
+          return res
+        } catch (err) {
+          console.warn(`[AIService] improveHook failed on ${provider.name} (${(err as Error).message}), trying next fallback...`)
         }
-        return res
-      } catch (e) {
-        // Fallback below
       }
     }
 

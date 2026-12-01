@@ -58,7 +58,12 @@ export const postsController = {
    */
   async createPost(req: AuthenticatedRequest, res: Response) {
     try {
-      const { content, format, tags, topic, scheduledAt, status, approvalStatus } = req.body
+      const { content, format, tags, topic, scheduledAt, status, approvalStatus, mediaUrl, mediaUrls } = req.body
+      const resolvedMediaUrls: string[] = Array.isArray(mediaUrls)
+        ? mediaUrls
+        : mediaUrl
+        ? [mediaUrl]
+        : []
 
       const firstLine = content.split('\n')[0] || ''
       const hookScore = Math.min(10, Math.max(5, firstLine.length > 20 && firstLine.length < 150 ? 9.2 : 7.0))
@@ -105,6 +110,7 @@ export const postsController = {
           authorUrn: socialAccount.accountUrn,
           text: content,
           idempotencyKey,
+          mediaUrls: resolvedMediaUrls,
         })
 
         if (!publishResult.success) {
@@ -124,6 +130,7 @@ export const postsController = {
         workspaceId: req.workspaceId,
         content,
         format: format || 'text_only',
+        mediaUrls: resolvedMediaUrls,
         tags: tags || [],
         topic: topic || 'AI and LLMs',
         hookScore,
@@ -255,6 +262,7 @@ export const postsController = {
         authorUrn: socialAccount.accountUrn,
         text: post.content,
         idempotencyKey: post.idempotencyKey || crypto.randomUUID(),
+        mediaUrls: post.mediaUrls,
       })
 
       if (!publishResult.success) {

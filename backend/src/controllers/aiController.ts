@@ -23,14 +23,14 @@ export const aiController = {
       const lines = draft.split('\n').filter((l: string) => l.trim().length > 0)
       const polished = [
         lines[0],
-        "",
+        '',
         lines[1] ? lines[1] : "Here's the technical breakdown of what actually works in production:",
-        "",
+        '',
         ...lines.slice(2).map((l: string) => (l.startsWith('1.') || l.startsWith('•') || l.startsWith('-') ? l : `• ${l}`)),
-        "",
-        "Agree or disagree? Share your perspective below 👇",
-        "",
-        "#engineering #systemdesign #softwaredevelopment #techleadership"
+        '',
+        'Agree or disagree? Share your perspective below 👇',
+        '',
+        '#engineering #systemdesign #softwaredevelopment #techleadership',
       ].join('\n')
 
       res.json({ polished })

@@ -159,6 +159,7 @@ export async function executePublishJob(data: PublishJobData) {
     authorUrn: socialAccount.accountUrn,
     text: post.content,
     idempotencyKey,
+    mediaUrls: post.mediaUrls,
   })
 
   const durationMs = Date.now() - startTime

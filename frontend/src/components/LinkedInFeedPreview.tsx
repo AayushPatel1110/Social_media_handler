@@ -1,12 +1,23 @@
 import React, { useState } from 'react'
 import type { AuthorProfile, PostFormat } from '@/types/linkedin'
-import { ThumbsUp, MessageSquare, Repeat2, Send, Globe, MoreHorizontal, Sparkles } from 'lucide-react'
+import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar'
+import { Card } from './ui/card'
+import {
+  ThumbsUp,
+  MessageSquare,
+  Repeat2,
+  Send,
+  Globe,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react'
 
 interface LinkedInFeedPreviewProps {
   author: AuthorProfile
   content: string
   format?: PostFormat
   mediaUrl?: string
+  mediaUrls?: string[]
   mediaTitle?: string
   tags?: string[]
   publishedAt?: string
@@ -20,154 +31,148 @@ interface LinkedInFeedPreviewProps {
 export const LinkedInFeedPreview: React.FC<LinkedInFeedPreviewProps> = ({
   author,
   content,
-  format = 'text_only',
   mediaUrl,
-  mediaTitle,
-  publishedAt = 'Draft Preview',
+  mediaUrls,
+  publishedAt = 'Just now',
   metrics,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false)
+  const [activeSlide, setActiveSlide] = useState(0)
   const hookCutoff = 210
   const isLong = content.length > hookCutoff
 
-  // Format content for display
-  const displayContent = !isExpanded && isLong 
-    ? content.slice(0, hookCutoff) 
-    : content
+  const images =
+    mediaUrls && mediaUrls.length > 0 ? mediaUrls : mediaUrl ? [mediaUrl] : []
+  const safeSlide = Math.min(activeSlide, Math.max(0, images.length - 1))
 
-  const hasMetrics = metrics && ((metrics.reactions || 0) > 0 || (metrics.comments || 0) > 0 || (metrics.reposts || 0) > 0)
+  const displayContent = !isExpanded && isLong ? content.slice(0, hookCutoff) : content
+  const initials = (author.name || 'U')
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden text-slate-900 transition-all">
-      {/* Header Bar Indicator */}
-      <div className="bg-slate-50/80 px-4 py-2 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-        <span className="flex items-center gap-1.5 text-[#0a66c2]">
-          <span className="w-2 h-2 rounded-full bg-[#0a66c2] animate-pulse"></span>
-          Live LinkedIn Feed Preview
-        </span>
-        <span className="text-slate-400">Desktop / Mobile View</span>
+    <Card className="overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-border bg-muted/30 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+        <span>LinkedIn Preview</span>
+        {images.length > 1 && <span>{images.length} images • Multi-image post</span>}
       </div>
 
-      <div className="p-4 sm:p-5">
-        {/* Author Info */}
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="flex items-center gap-3">
-            <img
-              src={author.avatar}
-              alt={author.name}
-              className="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0"
-            />
-            <div>
-              <div className="flex items-center gap-1">
-                <span className="font-semibold text-slate-900 text-sm hover:underline hover:text-[#0a66c2] cursor-pointer">
-                  {author.name}
-                </span>
-                <span className="text-xs text-slate-400">• 1st</span>
-              </div>
-              <p className="text-xs text-slate-600 line-clamp-1 max-w-[260px] sm:max-w-[340px]">
-                {author.headline}
-              </p>
-              <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5">
-                <span>{publishedAt}</span>
-                <span>•</span>
-                <Globe className="w-3 h-3 text-slate-400" />
-              </div>
+      <div className="p-4 space-y-3">
+        {/* Author Row */}
+        <div className="flex items-center gap-3">
+          <Avatar className="w-11 h-11">
+            <AvatarImage src={author.avatar} alt={author.name} />
+            <AvatarFallback>{initials}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <div className="font-semibold text-sm text-foreground truncate">{author.name}</div>
+            <p className="text-xs text-muted-foreground truncate">{author.headline}</p>
+            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span>{publishedAt}</span>
+              <span>•</span>
+              <Globe className="w-3 h-3" />
             </div>
           </div>
-          <button className="text-slate-400 hover:text-slate-700 p-1 rounded-full hover:bg-slate-100">
-            <MoreHorizontal className="w-5 h-5" />
-          </button>
         </div>
 
-        {/* Post Content */}
-        <div className="text-sm text-slate-800 whitespace-pre-line leading-relaxed font-normal">
-          {displayContent}
-          {!isExpanded && isLong && (
-            <button
-              onClick={() => setIsExpanded(true)}
-              className="text-slate-500 hover:text-[#0a66c2] font-semibold ml-1 cursor-pointer transition-colors"
-            >
-              ...see more
-            </button>
+        {/* Post Text */}
+        <div className="text-sm text-foreground whitespace-pre-line leading-relaxed min-h-[60px]">
+          {content ? (
+            <>
+              {displayContent}
+              {!isExpanded && isLong && (
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(true)}
+                  className="text-muted-foreground hover:text-[#0a66c2] font-medium ml-1 cursor-pointer"
+                >
+                  ...see more
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="text-muted-foreground">Your post preview will appear here as you type...</span>
           )}
         </div>
 
-        {/* Media Preview if attached */}
-        {format === 'carousel' && (
-          <div className="mt-3.5 rounded-lg border border-slate-200 overflow-hidden bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white shadow-inner">
-            <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-              <span className="font-semibold text-blue-400 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> Carousel Document
-              </span>
-              <span>1 / 6 Pages</span>
-            </div>
-            <div className="h-32 flex flex-col justify-center items-center text-center px-4">
-              <p className="font-bold text-base sm:text-lg mb-1">{mediaTitle || "Visual Framework & Architecture Blueprint"}</p>
-              <p className="text-xs text-slate-300">Swipe to view all 6 actionable slides</p>
-            </div>
+        {/* Single Image or Multi-Image Carousel Preview */}
+        {images.length === 1 && (
+          <div className="rounded-lg border border-border overflow-hidden bg-muted/30">
+            <img src={images[0]} alt="Post attachment" className="w-full max-h-72 object-cover" />
           </div>
         )}
 
-        {format === 'image' && (
-          <div className="mt-3.5 rounded-lg border border-slate-200 overflow-hidden bg-slate-100">
+        {images.length > 1 && (
+          <div className="relative rounded-lg border border-border overflow-hidden bg-slate-950/5">
             <img
-              src={mediaUrl || "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&auto=format&fit=crop&q=80"}
-              alt="Post attachment"
-              className="w-full max-h-72 object-cover"
+              src={images[safeSlide] || images[0]}
+              alt={`Slide ${safeSlide + 1}`}
+              className="w-full h-64 object-cover"
             />
+
+            {/* Slide counter */}
+            <div className="absolute top-2.5 right-2.5 bg-slate-900/75 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">
+              {safeSlide + 1} / {images.length}
+            </div>
+
+            {/* Prev / Next arrows */}
+            <button
+              type="button"
+              onClick={() => setActiveSlide(safeSlide === 0 ? images.length - 1 : safeSlide - 1)}
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow flex items-center justify-center cursor-pointer"
+              aria-label="Previous image"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSlide(safeSlide === images.length - 1 ? 0 : safeSlide + 1)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow flex items-center justify-center cursor-pointer"
+              aria-label="Next image"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            {/* Dots */}
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-slate-900/55 px-2.5 py-1 rounded-full">
+              {images.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  className={`w-1.5 h-1.5 rounded-full transition-all cursor-pointer ${
+                    idx === safeSlide ? 'bg-white w-3' : 'bg-white/50'
+                  }`}
+                  aria-label={`View image ${idx + 1}`}
+                />
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Reaction Counters - Only render if real metrics exist */}
-        {hasMetrics ? (
-          <div className="flex items-center justify-between pt-3 mt-3 border-b border-slate-100 text-xs text-slate-500 pb-2">
-            <div className="flex items-center gap-1">
-              <div className="flex -space-x-1">
-                <span className="w-4 h-4 rounded-full bg-[#0a66c2] flex items-center justify-center text-[9px] text-white">👍</span>
-                <span className="w-4 h-4 rounded-full bg-red-500 flex items-center justify-center text-[9px] text-white">❤️</span>
-                <span className="w-4 h-4 rounded-full bg-amber-500 flex items-center justify-center text-[9px] text-white">💡</span>
-              </div>
-              <span className="hover:underline hover:text-[#0a66c2] cursor-pointer ml-1">
-                {(metrics?.reactions || 0).toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="hover:underline hover:text-[#0a66c2] cursor-pointer">
-                {metrics?.comments || 0} comments
-              </span>
-              <span>•</span>
-              <span className="hover:underline hover:text-[#0a66c2] cursor-pointer">
-                {metrics?.reposts || 0} reposts
-              </span>
-            </div>
+        {/* Reaction Row */}
+        <div className="pt-2 border-t border-border grid grid-cols-4 gap-1 text-xs font-medium text-muted-foreground">
+          <div className="flex items-center justify-center gap-1.5 py-1.5">
+            <ThumbsUp className="w-3.5 h-3.5" />
+            <span>Like{metrics?.reactions ? ` (${metrics.reactions})` : ''}</span>
           </div>
-        ) : (
-          <div className="pt-2.5 mt-2.5 border-b border-slate-100 text-[11px] text-slate-400 italic pb-1.5 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
-            Feed preview • Live engagement counters update once published
+          <div className="flex items-center justify-center gap-1.5 py-1.5">
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Comment</span>
           </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="grid grid-cols-4 gap-1 pt-1 text-slate-600 font-semibold text-xs sm:text-sm">
-          <button className="flex items-center justify-center gap-1.5 py-2 hover:bg-slate-100 rounded-md transition-colors text-slate-600 hover:text-[#0a66c2]">
-            <ThumbsUp className="w-4 h-4" />
-            <span className="hidden sm:inline">Like</span>
-          </button>
-          <button className="flex items-center justify-center gap-1.5 py-2 hover:bg-slate-100 rounded-md transition-colors text-slate-600 hover:text-[#0a66c2]">
-            <MessageSquare className="w-4 h-4" />
-            <span className="hidden sm:inline">Comment</span>
-          </button>
-          <button className="flex items-center justify-center gap-1.5 py-2 hover:bg-slate-100 rounded-md transition-colors text-slate-600 hover:text-[#0a66c2]">
-            <Repeat2 className="w-4 h-4" />
-            <span className="hidden sm:inline">Repost</span>
-          </button>
-          <button className="flex items-center justify-center gap-1.5 py-2 hover:bg-slate-100 rounded-md transition-colors text-slate-600 hover:text-[#0a66c2]">
-            <Send className="w-4 h-4" />
-            <span className="hidden sm:inline">Send</span>
-          </button>
+          <div className="flex items-center justify-center gap-1.5 py-1.5">
+            <Repeat2 className="w-3.5 h-3.5" />
+            <span>Repost</span>
+          </div>
+          <div className="flex items-center justify-center gap-1.5 py-1.5">
+            <Send className="w-3.5 h-3.5" />
+            <span>Send</span>
+          </div>
         </div>
       </div>
-    </div>
+    </Card>
   )
 }

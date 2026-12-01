@@ -8,10 +8,25 @@ import { ENV } from '../config/env.js'
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import axios from 'axios'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ENV_FILE_PATH = path.resolve(__dirname, '../../.env')
+
+async function cacheAvatarAsDataUrl(url?: string): Promise<string | undefined> {
+  if (!url || url.startsWith('data:')) return url
+  try {
+    const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 8000 })
+    const contentType = String(res.headers['content-type'] || 'image/jpeg').split(';')[0]
+    if (contentType.startsWith('image/') && res.data) {
+      return `data:${contentType};base64,${Buffer.from(res.data).toString('base64')}`
+    }
+  } catch {
+    // Fall back to remote URL cleanly
+  }
+  return undefined
+}
 
 export const linkedinController = {
   /**
@@ -202,6 +217,7 @@ export const linkedinController = {
 
       const stateParts = String(state || '').split('_')
       const targetWorkspaceId = stateParts[1] || req.workspaceId
+      const cachedAvatarUrl = await cacheAvatarAsDataUrl(profile.picture)
 
       const accountData = {
         workspaceId: targetWorkspaceId,
@@ -210,6 +226,7 @@ export const linkedinController = {
         accountUrn: personUrn,
         name: profile.name,
         avatarUrl: profile.picture,
+        cachedAvatarUrl,
         email: profile.email,
         accessToken: tokenData.accessToken,
         refreshToken: tokenData.refreshToken,
@@ -275,13 +292,23 @@ export const linkedinController = {
 
       const isExpired = account.tokenExpiresAt ? new Date(account.tokenExpiresAt) < new Date() : false
 
+      if (account.avatarUrl && !account.cachedAvatarUrl && account.avatarUrl.startsWith('http')) {
+        const cached = await cacheAvatarAsDataUrl(account.avatarUrl)
+        if (cached) {
+          account.cachedAvatarUrl = cached
+          if (!isDbConnected() && memoryStore.accounts.has(account.workspaceId || req.workspaceId!)) {
+            memoryStore.accounts.set(account.workspaceId || req.workspaceId!, account)
+          }
+        }
+      }
+
       res.json({
         connected: !isExpired,
         account: {
           id: account._id,
           name: account.name,
           headline: account.headline || 'LinkedIn Creator',
-          avatarUrl: account.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+          avatarUrl: account.cachedAvatarUrl || account.avatarUrl || '',
           accountUrn: account.accountUrn,
           scopes: account.scopes,
           capabilities: account.capabilities,
