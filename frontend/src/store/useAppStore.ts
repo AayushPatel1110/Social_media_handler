@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api } from '@/lib/api'
+import { api, clearLinkedInSession } from '@/lib/api'
 
 export interface PostItem {
   _id?: string
@@ -47,6 +47,7 @@ export interface LinkedInAccountInfo {
 interface AppState {
   // Backend Connection
   backendOnline: boolean
+  configLoaded: boolean
 
   // LinkedIn Connection - NULL by default, user must connect!
   linkedInAccount: LinkedInAccountInfo | null
@@ -103,6 +104,7 @@ interface AppState {
 
 export const useAppStore = create<AppState>((set, get) => ({
   backendOnline: false,
+  configLoaded: false,
 
   // No account connected by default!
   linkedInAccount: null,
@@ -175,6 +177,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
         if (configRes) {
           set({
+            configLoaded: true,
+            backendOnline: true,
             isApiConfigured: configRes.isConfigured,
             linkedInConfig: {
               clientId: configRes.rawClientId || configRes.clientId || '',
@@ -186,19 +190,20 @@ export const useAppStore = create<AppState>((set, get) => ({
 
         if (liRes?.connected && liRes?.account) {
           set({
+            configLoaded: true,
+            backendOnline: true,
             linkedInAccount: liRes.account,
             isLinkedInConnected: true,
             isApiConfigured: liRes.isApiConfigured,
           })
         } else {
-          // Strictly ensure state reflects disconnected when no account is stored
           set({
             linkedInAccount: null,
             isLinkedInConnected: false,
           })
         }
       } catch (e) {
-        set({ linkedInAccount: null, isLinkedInConnected: false })
+        set({ linkedInAccount: null, isLinkedInConnected: false, configLoaded: false })
       }
 
       // 3. Fetch Posts Library & Weekly Plan
@@ -503,6 +508,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   disconnectLinkedIn: async () => {
+    clearLinkedInSession()
     try {
       await api.disconnectLinkedIn()
       set({ isLinkedInConnected: false, linkedInAccount: null })

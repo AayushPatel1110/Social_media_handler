@@ -1,6 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react'
 import { useAppStore } from '@/store/useAppStore'
-import { api } from '@/lib/api'
+import { api, saveLinkedInSession, getDirectLinkedInLoginUrl } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -104,26 +104,33 @@ export function App() {
         window.location.href = data.authUrl
         return
       }
-    } catch (err: any) {
-      setNotification(`Could not start LinkedIn login: ${err.message}`)
+    } catch {
+      // Fallback directly to backend OAuth redirect endpoint
+      window.location.href = getDirectLinkedInLoginUrl()
+      return
     }
     setActiveTab('linkedin')
   }
 
   useEffect(() => {
-    fetchInitialData()
-
     const params = new URLSearchParams(window.location.search)
     const liStatus = params.get('linkedin')
     const liMsg = params.get('message')
     const liName = params.get('name')
+    const liSession = params.get('session')
+
+    if (liSession) {
+      saveLinkedInSession(liSession)
+    }
+
+    fetchInitialData()
 
     if (liStatus === 'connected') {
       useAppStore.getState().setNotification(`Connected as ${liName || 'LinkedIn User'}`)
-      window.history.replaceState({}, document.title, window.location.pathname)
+      window.history.replaceState({}, document.title, `${window.location.pathname}#app`)
     } else if (liStatus === 'error') {
       useAppStore.getState().setNotification(`LinkedIn login error: ${liMsg || 'Please try again'}`)
-      window.history.replaceState({}, document.title, window.location.pathname)
+      window.history.replaceState({}, document.title, `${window.location.pathname}#app`)
     }
   }, [fetchInitialData])
 

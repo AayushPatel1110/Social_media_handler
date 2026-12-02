@@ -9,6 +9,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import axios from 'axios'
+import jwt from 'jsonwebtoken'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -249,8 +250,26 @@ export const linkedinController = {
 
       memoryStore.accounts.set(targetWorkspaceId!, accountData)
 
+      const sessionToken = jwt.sign(
+        {
+          accountUrn: personUrn,
+          name: profile.name,
+          avatarUrl: profile.picture,
+          email: profile.email,
+          accessToken: tokenData.accessToken,
+          refreshToken: tokenData.refreshToken,
+          tokenExpiresAt: expiresAt.toISOString(),
+          scopes: accountData.scopes,
+          capabilities,
+        },
+        ENV.JWT_SECRET,
+        { expiresIn: '60d' }
+      )
+
       console.log(`[LinkedIn Integration] Connected LinkedIn account: ${profile.name} (${personUrn})`)
-      res.redirect(`${ENV.CLIENT_URL}/?linkedin=connected&name=${encodeURIComponent(profile.name)}`)
+      res.redirect(
+        `${ENV.CLIENT_URL}/?linkedin=connected&name=${encodeURIComponent(profile.name)}&session=${encodeURIComponent(sessionToken)}`
+      )
     } catch (err: any) {
       console.error('[LinkedIn OAuth Callback Exception]:', err.message)
       res.redirect(`${ENV.CLIENT_URL}/?linkedin=error&message=${encodeURIComponent(err.message)}`)

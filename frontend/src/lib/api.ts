@@ -1,38 +1,87 @@
+const RENDER_PRODUCTION_API = 'https://social-media-handler-k1m2.onrender.com/api'
+const SESSION_STORAGE_KEY = 'postpulse_li_session'
+
+const isLocalhost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+
 const rawApiBase = (import.meta.env.VITE_API_BASE || '').trim().replace(/\/+$/, '')
 
 const API_BASE = rawApiBase
   ? rawApiBase.endsWith('/api')
     ? rawApiBase
     : `${rawApiBase}/api`
-  : '/api'
+  : isLocalhost
+    ? '/api'
+    : RENDER_PRODUCTION_API
 
-const HEALTH_URL = rawApiBase
-  ? `${rawApiBase.replace(/\/api$/, '')}/health`
-  : typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? 'http://localhost:5001/health'
-    : '/health'
+const HEALTH_URL = `${API_BASE.replace(/\/api$/, '')}/health`
 
-const isLocalhost =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+export function getSavedLinkedInSession(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(SESSION_STORAGE_KEY) : null
+  } catch {
+    return null
+  }
+}
+
+export function saveLinkedInSession(token: string) {
+  try {
+    if (typeof window !== 'undefined' && token) {
+      window.localStorage.setItem(SESSION_STORAGE_KEY, token)
+    }
+  } catch {}
+}
+
+export function clearLinkedInSession() {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY)
+    }
+  } catch {}
+}
+
+export function getDirectLinkedInLoginUrl(): string {
+  return `${API_BASE}/linkedin/login`
+}
+
+async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<Response> {
+  let lastErr: any = null
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, options)
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 2500))
+        continue
+      }
+      return res
+    } catch (err) {
+      lastErr = err
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 2500))
+      }
+    }
+  }
+  throw lastErr || new Error('Network error reaching backend')
+}
 
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const url = `${API_BASE}${endpoint}`
-  const headers = {
+  const savedSession = getSavedLinkedInSession()
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(options?.headers || {}),
+    ...(savedSession ? { 'X-LinkedIn-Session': savedSession } : {}),
+    ...((options?.headers as Record<string, string>) || {}),
   }
 
   try {
-    const res = await fetch(url, { ...options, headers })
+    const res = await fetchWithRetry(url, { ...options, headers }, isLocalhost ? 0 : 2)
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}))
       throw new Error(errData.error || `HTTP error ${res.status}: ${res.statusText}`)
     }
     return (await res.json()) as T
   } catch (err: any) {
-    // Only fallback directly to localhost:5001 during local development
     if (API_BASE === '/api' && isLocalhost) {
       try {
         const directUrl = `http://localhost:5001/api${endpoint}`
@@ -49,7 +98,8 @@ export const api = {
   // Healthcheck
   checkHealth: async () => {
     try {
-      const res = await fetch(HEALTH_URL)
+      const target = isLocalhost ? 'http://localhost:5001/health' : HEALTH_URL
+      const res = await fetchWithRetry(target, {}, isLocalhost ? 0 : 2)
       return await res.json()
     } catch {
       return { status: 'offline' }

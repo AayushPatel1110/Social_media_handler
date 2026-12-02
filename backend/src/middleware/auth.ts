@@ -1,8 +1,10 @@
 import type { Request, Response, NextFunction } from 'express'
 import mongoose from 'mongoose'
+import jwt from 'jsonwebtoken'
 import { User, Workspace, AutomationSetting, SocialAccount } from '../models/index.js'
 import { isDbConnected } from '../config/database.js'
 import { memoryStore } from '../config/memoryStore.js'
+import { ENV } from '../config/env.js'
 
 export interface AuthenticatedRequest extends Request {
   userId?: string
@@ -70,6 +72,46 @@ export async function authMiddleware(
         name: 'LinkedIn Creator',
         email: 'creator@linkedin.handler',
         role: 'owner',
+      }
+    }
+
+    // Restore LinkedIn account seamlessly across Render restarts from signed X-LinkedIn-Session token
+    const sessionHeader = req.headers['x-linkedin-session']
+    const sessionToken = Array.isArray(sessionHeader) ? sessionHeader[0] : sessionHeader
+    if (sessionToken && req.workspaceId && !memoryStore.accounts.has(req.workspaceId)) {
+      try {
+        const decoded = jwt.verify(sessionToken, ENV.JWT_SECRET) as any
+        if (decoded?.accessToken && decoded?.accountUrn) {
+          const restoredAccount = {
+            workspaceId: req.workspaceId,
+            platform: 'linkedin',
+            accountType: 'personal',
+            accountUrn: decoded.accountUrn,
+            name: decoded.name || 'LinkedIn User',
+            headline: decoded.headline || 'LinkedIn Creator',
+            avatarUrl: decoded.avatarUrl || '',
+            email: decoded.email || '',
+            accessToken: decoded.accessToken,
+            refreshToken: decoded.refreshToken,
+            tokenExpiresAt: decoded.tokenExpiresAt ? new Date(decoded.tokenExpiresAt) : undefined,
+            scopes: decoded.scopes || ['openid', 'profile', 'email', 'w_member_social'],
+            capabilities: decoded.capabilities || { canPost: true, canReadProfile: true, canReadAnalytics: false, isOrganization: false, rateLimitTier: 'standard' },
+            status: 'connected',
+            lastSyncedAt: new Date(),
+          }
+          memoryStore.accounts.set(req.workspaceId, restoredAccount)
+          if (isDbConnected()) {
+            try {
+              await SocialAccount.findOneAndUpdate(
+                { workspaceId: req.workspaceId, platform: 'linkedin' },
+                restoredAccount,
+                { upsert: true, new: true }
+              )
+            } catch {}
+          }
+        }
+      } catch {
+        // Ignore invalid/expired session token
       }
     }
 

@@ -1,6 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store/useAppStore'
-import { api } from '@/lib/api'
+import { api, getDirectLinkedInLoginUrl } from '@/lib/api'
 import { Card, CardContent } from './ui/card'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -15,7 +15,9 @@ export const LinkedInSettingsView: React.FC = () => {
     isLinkedInConnected,
     isApiConfigured,
     linkedInConfig,
+    configLoaded,
     disconnectLinkedIn,
+    fetchInitialData,
     setNotification,
     loading,
   } = useAppStore()
@@ -27,10 +29,13 @@ export const LinkedInSettingsView: React.FC = () => {
       const data = await api.getLinkedInAuthUrl()
       if (data.authUrl) {
         window.location.href = data.authUrl
+        return
       }
-    } catch (err: any) {
-      setNotification(`LinkedIn login failed: ${err.message}`)
+    } catch {
+      window.location.href = getDirectLinkedInLoginUrl()
+      return
     }
+    setNotification('Could not initiate LinkedIn login.')
   }
 
   return (
@@ -82,6 +87,36 @@ export const LinkedInSettingsView: React.FC = () => {
                 </Button>
               </div>
             </>
+          ) : !configLoaded ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-foreground">Connecting to server...</h2>
+                <p className="text-xs text-muted-foreground">
+                  The backend may be waking up (takes ~20–40s on Render free tier). You can retry or sign in directly.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fetchInitialData()}
+                  disabled={loading}
+                  className="text-xs"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  Retry
+                </Button>
+                <Button
+                  variant="linkedin"
+                  size="sm"
+                  onClick={handleConnectOAuth}
+                  className="text-xs"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Login with LinkedIn
+                </Button>
+              </div>
+            </div>
           ) : envConfigured ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -105,7 +140,7 @@ export const LinkedInSettingsView: React.FC = () => {
               <AlertTriangle className="w-4 h-4" />
               <AlertTitle>LinkedIn Login Not Configured</AlertTitle>
               <AlertDescription>
-                Add <code>LINKEDIN_CLIENT_ID</code> and <code>LINKEDIN_CLIENT_SECRET</code> to <code>backend/.env</code> and restart the backend server.
+                Add <code>LINKEDIN_CLIENT_ID</code> and <code>LINKEDIN_CLIENT_SECRET</code> in your backend environment variables and redeploy/restart the backend server.
               </AlertDescription>
             </Alert>
           )}
